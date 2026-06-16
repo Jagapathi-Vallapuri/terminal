@@ -6,14 +6,32 @@
 #include <stdlib.h>
 #include <fcntl.h>
 
-void run_command(char *path, char *argv[], char *input, char *output, char *error)
+
+#define COMMAND_DIR \
+"/home/jagapathi-vallapuri/Desktop/Projects/low-level/terminal/commands/"
+#define HISTORY_SIZE 16
+#define BUFFER_SIZE 256
+#define MAX_ARGS 16
+#define PATH_SIZE 256
+
+
+typedef struct{
+    char* argv[MAX_ARGS];
+    char* input;
+    char* output;
+    char* error;
+} Command;
+
+
+
+void run_command(char *path, Command* cmd)
 {
     pid_t pid = fork();
     if (pid == 0)
     {
-        if (input)
+        if (cmd->input)
         {
-            int fd = open(input, O_RDONLY);
+            int fd = open(cmd->input, O_RDONLY);
             if (fd < 0)
             {
                 perror("open");
@@ -26,9 +44,9 @@ void run_command(char *path, char *argv[], char *input, char *output, char *erro
             }
             close(fd);
         }
-        if (output)
+        if (cmd->output)
         {
-            int fd = open(output, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            int fd = open(cmd->output, O_WRONLY | O_CREAT | O_TRUNC, 0644);
             if (fd < 0)
             {
                 perror("open");
@@ -41,9 +59,9 @@ void run_command(char *path, char *argv[], char *input, char *output, char *erro
             }
             close(fd);
         }
-        if (error)
+        if (cmd->error)
         {
-            int fd = open(error, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            int fd = open(cmd->error, O_WRONLY | O_CREAT | O_TRUNC, 0644);
             if (fd < 0)
             {
                 perror("open");
@@ -56,7 +74,7 @@ void run_command(char *path, char *argv[], char *input, char *output, char *erro
             }
             close(fd);
         }
-        execv(path, argv);
+        execv(path, cmd->argv);
         perror("exec failed");
         _exit(1);
     }
@@ -81,10 +99,10 @@ void run_command(char *path, char *argv[], char *input, char *output, char *erro
     return;
 }
 
-void split_pipe(char* buffer, char* commands[16]){
+void split_pipe(char* buffer, char* commands[MAX_ARGS]){
     char * token = strtok(buffer, "|");
     int i = 0;
-    while(token != NULL && i < 15){
+    while(token != NULL && i < MAX_ARGS){
         strcpy(commands[i++], token);
         token = strtok(NULL, "|");
     }
@@ -92,41 +110,40 @@ void split_pipe(char* buffer, char* commands[16]){
 
 }
 
-void parse(char *buffer, char *argv[16], char **input_file, char **output_file, char **error_file)
+void parse(char *buffer, Command* cmd)
 {
     char *token = strtok(buffer, " ");
-    int flag = -1;
     int i = 0;
-    while (token != NULL && i < 15)
+    while (token != NULL && i < MAX_ARGS - 1)
     {
 
         if (strcmp(token, "<") == 0)
         {
-            *input_file = strtok(NULL, " ");
+            cmd->input = strtok(NULL, " ");
         }
         else if (strcmp(token, ">") == 0)
         {
-            *output_file = strtok(NULL, " ");
+            cmd->output = strtok(NULL, " ");
         }
         else if (strcmp(token, "2>") == 0)
-            *error_file = strtok(NULL, " ");
+            cmd->error = strtok(NULL, " ");
         else
         {
-            argv[i++] = token;
+            cmd->argv[i++] = token;
         }
 
         token = strtok(NULL, " ");
     }
-    argv[i] = NULL;
+    cmd->argv[i] = NULL;
 
     return;
 }
 
 int main()
 {
-    char *base = "/home/jagapathi-vallapuri/Desktop/Projects/low-level/commands/";
-    char buffer[128];
-    char *history[15] = {NULL};
+    char *base = COMMAND_DIR;
+    char buffer[BUFFER_SIZE];
+    char *history[HISTORY_SIZE] = {NULL};
     int history_count = 0;
     while (1)
     {
@@ -137,7 +154,7 @@ int main()
         buffer[strcspn(buffer, "\n")] = '\0';
         if (strcmp(buffer, "exit") == 0)
             break;
-        int history_idx = history_count % 15;
+        int history_idx = history_count % HISTORY_SIZE;
         if (history[history_idx] != NULL)
         {
             free(history[history_idx]);
@@ -146,23 +163,24 @@ int main()
         strcpy(history[history_idx], buffer);
         history_count++;
 
-        char* commands[16];
+        char* commands[MAX_ARGS];
         split_pipe(buffer, commands);
+        Command cmd = {0};
 
-        char *arguments[16];
+        char *arguments[MAX_ARGS];
         char *input_file = NULL, *output_file = NULL, *error_file = NULL;
-        parse(buffer, arguments, &input_file, &output_file, &error_file);
+        parse(buffer, &cmd);
 
-        if (arguments[0] == NULL)
+        if (cmd.argv[0] == NULL)
             continue;
-        if (strcmp(arguments[0], "clear") == 0)
+        if (strcmp(cmd.argv[0], "clear") == 0)
         {
             printf("\033[2J\033[H");
             fflush(stdout);
         }
-        else if (strcmp(arguments[0], "ls") == 0)
+        else if (strcmp(cmd.argv[0], "ls") == 0)
         {
-            char path[256];
+            char path[PATH_SIZE];
 
             snprintf(
                 path,
@@ -170,11 +188,11 @@ int main()
                 "%sls",
                 base);
 
-            run_command(path, arguments, input_file, output_file, error_file);
+            run_command(path, &cmd);
         }
-        else if (strcmp(arguments[0], "pwd") == 0)
+        else if (strcmp(cmd.argv[0], "pwd") == 0)
         {
-            char path[256];
+            char path[PATH_SIZE];
 
             snprintf(
                 path,
@@ -182,16 +200,16 @@ int main()
                 "%spwd",
                 base);
 
-            run_command(path, arguments, input_file, output_file, error_file);
+            run_command(path, &cmd);
         }
-        else if (strcmp(arguments[0], "cd") == 0)
+        else if (strcmp(cmd.argv[0], "cd") == 0)
         {
             char *path;
-            if (arguments[1] == NULL)
+            if (cmd.argv[1] == NULL)
                 path = getenv("HOME");
             else
             {
-                path = arguments[1];
+                path = cmd.argv[1];
             }
 
             if (chdir(path) != 0)
@@ -199,36 +217,36 @@ int main()
                 perror("chdir");
             }
         }
-        else if (strcmp(arguments[0], "cat") == 0)
+        else if (strcmp(cmd.argv[0], "cat") == 0)
         {
-            char path[256];
+            char path[PATH_SIZE];
             snprintf(path, sizeof(path), "%scat", base);
-            run_command(path, arguments, input_file, output_file, error_file);
+            run_command(path, &cmd);
         }
-        else if (strcmp(arguments[0], "touch") == 0)
+        else if (strcmp(cmd.argv[0], "touch") == 0)
         {
-            char path[256];
+            char path[PATH_SIZE];
             snprintf(
                 path,
                 sizeof(path),
                 "%stouch",
                 base);
-            run_command(path, arguments, input_file, output_file, error_file);
+            run_command(path, &cmd);
         }
-        else if (strcmp(arguments[0], "history") == 0)
+        else if (strcmp(cmd.argv[0], "history") == 0)
         {
-            int l = history_count < 15 ? history_count : 15;
+            int l = history_count < HISTORY_SIZE ? history_count : HISTORY_SIZE;
             for (int i = 0; i < l; i++)
             {
                 if (history[i])
                     printf("%d %s\n", i + 1, history[i]);
             }
         }
-        else if (strcmp(arguments[0], "mkdir") == 0)
+        else if (strcmp(cmd.argv[0], "mkdir") == 0)
         {
-            char path[256];
+            char path[PATH_SIZE];
             snprintf(path, sizeof(path), "%smkdir", base);
-            run_command(path, arguments, input_file, output_file, error_file);
+            run_command(path, &cmd);
         }
 
     }
