@@ -164,11 +164,8 @@ int main()
         history_count++;
 
         char* commands[MAX_ARGS];
-        split_pipe(buffer, commands);
         Command cmd = {0};
 
-        char *arguments[MAX_ARGS];
-        char *input_file = NULL, *output_file = NULL, *error_file = NULL;
         parse(buffer, &cmd);
 
         if (cmd.argv[0] == NULL)
