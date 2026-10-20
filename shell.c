@@ -6,25 +6,22 @@
 #include <stdlib.h>
 #include <fcntl.h>
 
-
 #define COMMAND_DIR \
-"/home/jagapathi-vallapuri/Desktop/Projects/low-level/terminal/commands/"
+    "/home/jagapathi-vallapuri/Desktop/Projects/low-level/terminal/commands/"
 #define HISTORY_SIZE 16
 #define BUFFER_SIZE 256
 #define MAX_ARGS 16
 #define PATH_SIZE 256
 
-
-typedef struct{
-    char* argv[MAX_ARGS];
-    char* input;
-    char* output;
-    char* error;
+typedef struct
+{
+    char *argv[MAX_ARGS];
+    char *input;
+    char *output;
+    char *error;
 } Command;
 
-
-
-void run_command(char *path, Command* cmd)
+void run_command(char *path, Command *cmd)
 {
     pid_t pid = fork();
     if (pid == 0)
@@ -99,18 +96,7 @@ void run_command(char *path, Command* cmd)
     return;
 }
 
-void split_pipe(char* buffer, char* commands[MAX_ARGS]){
-    char * token = strtok(buffer, "|");
-    int i = 0;
-    while(token != NULL && i < MAX_ARGS){
-        strcpy(commands[i++], token);
-        token = strtok(NULL, "|");
-    }
-    commands[i] = NULL;
-
-}
-
-void parse(char *buffer, Command* cmd)
+void parse(char *buffer, Command *cmd)
 {
     char *token = strtok(buffer, " ");
     int i = 0;
@@ -163,7 +149,7 @@ int main()
         strcpy(history[history_idx], buffer);
         history_count++;
 
-        char* commands[MAX_ARGS];
+        char *commands[MAX_ARGS];
         Command cmd = {0};
 
         parse(buffer, &cmd);
@@ -201,12 +187,15 @@ int main()
         }
         else if (strcmp(cmd.argv[0], "cd") == 0)
         {
-            char *path;
-            if (cmd.argv[1] == NULL)
-                path = getenv("HOME");
-            else
+            char *path = cmd.argv[1];
+            if (path == NULL)
             {
-                path = cmd.argv[1];
+                path = getenv("HOME");
+                if (path == NULL || path[0] == '\0')
+                {
+                    fprintf(stderr, "cd: HOME is not set\n");
+                    continue;
+                }
             }
 
             if (chdir(path) != 0)
@@ -245,7 +234,6 @@ int main()
             snprintf(path, sizeof(path), "%smkdir", base);
             run_command(path, &cmd);
         }
-
     }
     return 0;
 }
